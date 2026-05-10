@@ -4,6 +4,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library";
 import { useState } from "react";
 import { Alert, Button, Image, StyleSheet, Text, View } from "react-native";
+import { supabase } from "../utils/supabase";
 
 export default function Index() {
   const [image, setImage] = useState<string | null>(null);
@@ -65,7 +66,7 @@ export default function Index() {
 
       if (!fileName) {
         Alert.alert("Error", "File path is not available.");
-      return;
+        return;
       }
 
       const newPath = Paths.document.uri + "/" + fileName;
@@ -78,16 +79,64 @@ export default function Index() {
       await MediaLibrary.saveToLibraryAsync(newPath);
 
       Alert.alert("Success", "Image has been saved to your device gallery.");
-      } catch (error) {
+    } catch (error) {
       Alert.alert("Error", "Failed to save image.");
       console.log(error);
+    }
+  };
+
+  // UPLOAD IMAGE TO SUPABASE
+  const uploadToSupabase = async () => {
+    if (!image) {
+      Alert.alert("No image", "Please select or capture an image first");
+      return;
+    }
+
+    try {
+      const fileName = `photo-${Date.now()}.jpg`;
+
+      const response = await fetch(image);
+      const blob = await response.blob();
+
+      const { error: uploadError } = await supabase.storage
+        .from("photos")
+        .upload(fileName, blob, {
+          contentType: "image/jpeg",
+        });
+
+      if (uploadError) {
+        throw uploadError;
       }
-    };
+
+      const { data } = supabase.storage
+        .from("photos")
+        .getPublicUrl(fileName);
+
+      const imageUrl = data.publicUrl;
+
+      const { error: insertError } = await supabase
+        .from("photos")
+        .insert([
+          {
+            image_url: imageUrl,
+          },
+        ]);
+
+      if (insertError) {
+        throw insertError;
+      }
+
+      Alert.alert("Success", "Image uploaded to Supabase.");
+    } catch (error: any) {
+      Alert.alert("Error", error.message);
+      console.log(error);
+    }
+  };
 
   return (
     <View style={styles.container}>
       <Text style={styles.text}>
-        Name - NIM
+        Reajiny - ES000001817
       </Text>
       
       <View style={styles.button}>
@@ -100,6 +149,10 @@ export default function Index() {
 
       <View style={styles.button}>
         <Button title="SAVE IMAGE" onPress={saveImage} />
+      </View>
+
+      <View style={styles.button}>
+        <Button title="UPLOAD TO SUPABASE" onPress={uploadToSupabase} />
       </View>
 
       {image && (
@@ -120,7 +173,7 @@ const styles = StyleSheet.create({
   },
   button: {
     marginVertical: 5,
-    width: 150,
+    width: 180,
   },
   image: {
     width: 250,
